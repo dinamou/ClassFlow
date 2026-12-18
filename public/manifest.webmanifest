@@ -2,10 +2,10 @@
   "name":"ClassFlow — Teaching Workspace",
   "short_name":"ClassFlow",
   "description":"An offline-ready teaching companion for teachers.",
-  "start_url":"/",
-  "scope":"/",
+  "start_url":"/ClassFlow/",
+  "scope":"/ClassFlow/",
   "display":"standalone",
   "background_color":"#f6f7fb",
   "theme_color":"#f6f7fb",
-  "icons":[{"src":"/icons/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "icons":[{"src":"/ClassFlow/icons/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
 }
