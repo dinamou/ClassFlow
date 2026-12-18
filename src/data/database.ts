@@ -2,12 +2,14 @@ import Dexie, { type Table } from "dexie";
 import type { ClassGroup, LessonStatus } from "../types";
 
 export interface Student { id: string; classId: string; fullName: string; code: string; createdAt: string; }
+export type AttendanceStatus = "present" | "absent" | "late" | "excused";
+interface AttendanceRecord { id:string; classId:string; studentId:string; date:string; status:AttendanceStatus; updatedAt:string; }
 interface LessonProgressRecord { id: string; classId: string; lessonId: string; status: LessonStatus; updatedAt: string; }
 export type SyncAction = "create" | "update" | "delete";
 export interface SyncOperation {
   operationId: string;
   deviceId: string;
-  entityType: "class" | "student" | "lesson_progress";
+  entityType: "class" | "student" | "lesson_progress" | "attendance";
   entityId: string;
   action: SyncAction;
   baseVersion: number;
@@ -22,6 +24,7 @@ class ClassFlowDatabase extends Dexie {
   students!: Table<Student, string>;
   lessonProgress!: Table<LessonProgressRecord, string>;
   syncOutbox!: Table<SyncOperation, string>;
+  attendance!: Table<AttendanceRecord, string>;
   constructor() {
     super("classflow-local");
     this.version(1).stores({
@@ -35,6 +38,7 @@ class ClassFlowDatabase extends Dexie {
       lessonProgress: "id, classId, lessonId, [classId+lessonId]",
       syncOutbox: "operationId, deviceId, entityType, entityId, createdAt, state",
     });
+    this.version(3).stores({ classes: "id, textbookId", students: "id, classId, code", lessonProgress: "id, classId, lessonId, [classId+lessonId]", syncOutbox: "operationId, deviceId, entityType, entityId, createdAt, state", attendance: "id, classId, studentId, date, [classId+date], [studentId+date]" });
   }
 }
 const db = new ClassFlowDatabase();
@@ -139,4 +143,19 @@ export async function acknowledgeSyncOperations(operationIds: string[]): Promise
 export async function markSyncConflict(operationId: string): Promise<void> {
   await initializeDatabase();
   await db.syncOutbox.update(operationId, { state: "conflict" });
+}
+
+export async function loadAttendance(classId:string,date:string):Promise<Record<string,AttendanceStatus>> {
+ await initializeDatabase();
+ const rows=await db.attendance.where("[classId+date]").equals([classId,date]).toArray();
+ return Object.fromEntries(rows.map(r=>[r.studentId,r.status]));
+}
+export async function saveAttendance(classId:string,studentId:string,date:string,status:AttendanceStatus):Promise<void>{
+ await initializeDatabase();
+ const id=`${classId}::${date}::${studentId}`;
+ const updatedAt=new Date().toISOString();
+ await db.transaction("rw",db.attendance,db.syncOutbox,async()=>{
+  await db.attendance.put({id,classId,studentId,date,status,updatedAt});
+  await queueOperation("attendance",id,"update",{classId,studentId,date,status,updatedAt});
+ });
 }
